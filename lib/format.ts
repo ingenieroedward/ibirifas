@@ -30,6 +30,15 @@ const drawDateFormatter = new Intl.DateTimeFormat("es-CO", {
   timeZone: "UTC",
 });
 
+const dayMonthFormatter = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "long", timeZone: "UTC" });
+
+/** A draw day without the year: "30 de noviembre". */
+export function formatDayMonth(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return dayMonthFormatter.format(date);
+}
+
 export function formatDrawDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;

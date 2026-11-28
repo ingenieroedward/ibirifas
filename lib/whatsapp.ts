@@ -1,4 +1,4 @@
-import { formatCurrency, formatDrawDate, formatNumberValue } from "@/lib/format";
+import { formatCurrency, formatDayMonth, formatDrawDate, formatNumberValue } from "@/lib/format";
 import { accountLine } from "@/lib/accountText";
 import type { RaffleAccountDTO } from "@/lib/types";
 
@@ -67,6 +67,19 @@ export interface ReminderContext extends MessageContext {
   drawCondition?: string | null;
   /** A raffle by stages: what the payment is for, replacing the "pendiente de pago" sentence and the draw line. */
   stageNote?: string | null;
+}
+
+/**
+ * The stage sentence of a reminder: "Para jugar *Etapa 2* (premio $500.000) el 30 de noviembre con Sinuano Noche
+ * debes estar al día antes de terminar el 27 de noviembre de 2026."
+ */
+export function stageReminderNote(
+  stage: { label: string; prize: string; drawDate: string | null; lottery: string | null },
+  raffleLottery: string | null,
+  lastDay: string | null,
+): string {
+  const lottery = stage.lottery || raffleLottery;
+  return `Para jugar *${stage.label}* (premio ${stage.prize})${stage.drawDate ? ` el ${formatDayMonth(stage.drawDate)}` : ""}${lottery ? ` con ${lottery}` : ""} debes estar al día${lastDay ? ` antes de terminar el ${lastDay}` : ""}.`;
 }
 
 export function buildReminderMessage(c: ReminderContext): string {
@@ -149,7 +162,6 @@ export function buildWinnerMessage(c: WinnerContext): string {
 /** Replaced by each buyer's first name; dropped (with its space) when the message goes to a group. */
 export const NAME_TOKEN = "{nombre}";
 
-const dayMonth = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "long", timeZone: "UTC" });
 const monthOnly = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "UTC" });
 
 const ORDINAL = ["primer", "segundo", "tercer", "cuarto", "quinto", "sexto", "séptimo", "octavo", "noveno", "décimo"];
@@ -203,7 +215,7 @@ export function buildBroadcastMessage(c: BroadcastContext): string {
 
     if (next) {
       const lottery = next.lottery || c.lottery;
-      const when = next.drawDate ? `Este ${dayMonth.format(new Date(next.drawDate))}` : `En el ${ORDINAL[played] ?? "próximo"} sorteo`;
+      const when = next.drawDate ? `Este ${formatDayMonth(next.drawDate)}` : `En el ${ORDINAL[played] ?? "próximo"} sorteo`;
       const isFinal = next === final;
       lines.push(
         isFinal
@@ -219,7 +231,7 @@ export function buildBroadcastMessage(c: BroadcastContext): string {
       lines.push("¡Gracias por participar con nosotros! Muy pronto te contamos de la próxima rifa. 🙌");
     }
   } else {
-    const when = c.drawDate ? `Este ${dayMonth.format(new Date(c.drawDate))}` : "Muy pronto";
+    const when = c.drawDate ? `Este ${formatDayMonth(c.drawDate)}` : "Muy pronto";
     lines.push(
       `${when} jugamos${c.prize ? ` *${c.prize}*` : " el premio"}${c.lottery ? ` con el resultado de *${c.lottery}*` : ""}. 💰`,
       "",

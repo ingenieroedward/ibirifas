@@ -7,7 +7,7 @@ import { DAY_MS, daysLeft, daysText, daysWaiting, drawCutoff, isOverdue } from "
 import { PAYMENT_METHOD_LABEL } from "@/lib/payment";
 import { PhoneEditor } from "@/components/PhoneEditor";
 import type { BankPaymentDTO, RaffleDTO, RaffleGroupDTO, RaffleNumberDTO } from "@/lib/types";
-import { buildReceiptMessage, buildReminderMessage, whatsAppUrl } from "@/lib/whatsapp";
+import { buildReceiptMessage, buildReminderMessage, stageReminderNote, whatsAppUrl } from "@/lib/whatsapp";
 import {
   amountRemaining,
   collectedOn,
@@ -49,7 +49,7 @@ interface ParticipantsListProps {
   stageSettings?: StageSettings | null;
 }
 
-type WhatsAppRaffle = Pick<RaffleDTO, "name" | "accounts" | "drawDate" | "lottery" | "drawTrigger">;
+export type WhatsAppRaffle = Pick<RaffleDTO, "name" | "accounts" | "drawDate" | "lottery" | "drawTrigger">;
 
 function WhatsAppIcon({ className }: { className?: string }) {
   return (
@@ -309,6 +309,55 @@ function holdingsOf(numbers: RaffleNumberDTO[], groups: RaffleGroupDTO[]): Holdi
   return out;
 }
 
+/**
+ * "Recordar pago": the WhatsApp text asking a buyer for what they owe — their numbers or sets, the amount (in a raffle
+ * by stages, what they must pay now to play the draw being collected, with its date and lottery), the raffle's payment
+ * accounts. Null when they owe nothing. The same text on the buyer's card and in "Mensaje a compradores".
+ */
+export function buyerReminder(
+  p: Pick<Participant, "name" | "numbers">,
+  {
+    groups,
+    priceOf,
+    raffle,
+    stageSettings,
+    at = new Date(),
+  }: {
+    groups: RaffleGroupDTO[];
+    priceOf: (subset: RaffleNumberDTO[]) => number;
+    raffle: WhatsAppRaffle;
+    stageSettings: StageSettings | null;
+    at?: Date;
+  },
+): string | null {
+  const owed = p.numbers.filter((n) => n.status !== "paid");
+  const pending = holdingsOf(p.numbers, groups).filter((h) => !h.paid);
+  if (pending.length === 0) return null;
+  let amount = priceOf(owed);
+  let stageNote: string | null = null;
+  if (stageSettings) {
+    // Installments: what's due now, or else the next installment.
+    const prices = installmentPrices(stageSettings.stages);
+    const due = owed.reduce((sum, n) => sum + standingOf(n.quotas, stageSettings, at).due, 0);
+    amount = due > 0 ? due : owed.reduce((sum, n) => sum + (prices[n.quotas.length] ?? 0), 0);
+    const stage = collectingStage(stageSettings.stages, stageSettings.deadlineDays, at);
+    const lastDay = p.numbers[0] ? standingOf(p.numbers[0].quotas, stageSettings, at).lastDay : null;
+    stageNote = stage ? stageReminderNote(stage, raffle.lottery, lastDay) : null;
+  }
+  return buildReminderMessage({
+    buyerName: p.name,
+    raffleName: raffle.name,
+    sets: pending.flatMap((h) => (h.kind === "set" ? [h.group.label] : [])),
+    looseValues: pending.flatMap((h) => (h.kind === "number" ? [h.number.value] : [])),
+    amount,
+    accounts: raffle.accounts,
+    drawDate: raffle.drawDate,
+    drawCondition: raffle.drawDate || raffle.drawTrigger === "date" ? null : triggerCondition(raffle.drawTrigger),
+    lottery: raffle.lottery,
+    stageNote,
+  });
+}
+
 function ParticipantCard({
   participant: p,
   groups,
@@ -387,43 +436,18 @@ function ParticipantCard({
       count: chosen.length,
     };
   };
-  const pendingPart = partOf(false);
   const paidPart = partOf(true);
   if (stageMoney) {
-    // Installments: the reminder asks for what's due now (or the next installment); the receipt counts every
-    // number with something paid and the total paid so far.
-    pendingPart.amount = stageMoney.due > 0 ? stageMoney.due : stageMoney.next;
+    // Installments: the receipt counts every number with something paid and the total paid so far.
     const withPayments = p.numbers.filter((n) => n.quotas.length > 0);
     paidPart.looseValues = withPayments.map((n) => n.value);
     paidPart.count = withPayments.length;
     paidPart.amount = stageMoney.collected;
   }
-  const collectingNow = stageSettings ? collectingStage(stageSettings.stages, stageSettings.deadlineDays) : null;
-  const collectingDay = stageSettings && p.numbers[0] ? standingOf(p.numbers[0].quotas, stageSettings).lastDay : null;
-  const stageNote =
-    stageSettings && collectingNow
-      ? `Para jugar *${collectingNow.label}* (premio ${collectingNow.prize}) debes estar al día${collectingDay ? ` antes de terminar el ${collectingDay}` : ""}.`
-      : null;
   const methods = new Set(p.numbers.filter((n) => n.status === "paid").map((n) => n.paymentMethod));
   const onlyMethod = methods.size === 1 ? [...methods][0] : null;
-  const reminderUrl =
-    pendingPart.count > 0
-      ? whatsAppUrl(
-          p.phone,
-          buildReminderMessage({
-            buyerName: p.name,
-            raffleName: raffle.name,
-            sets: pendingPart.sets,
-            looseValues: pendingPart.looseValues,
-            amount: pendingPart.amount,
-            accounts: raffle.accounts,
-            drawDate: raffle.drawDate,
-            drawCondition: raffle.drawDate || raffle.drawTrigger === "date" ? null : triggerCondition(raffle.drawTrigger),
-            lottery: raffle.lottery,
-            stageNote,
-          }),
-        )
-      : null;
+  const reminder = buyerReminder(p, { groups, priceOf, raffle, stageSettings });
+  const reminderUrl = reminder ? whatsAppUrl(p.phone, reminder) : null;
   const receiptUrl =
     paidPart.count > 0
       ? whatsAppUrl(

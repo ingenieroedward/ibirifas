@@ -140,8 +140,14 @@ producción. El superadmin entra **sin** código de organización.
   dígitos recibe el `57` solo; uno con código de país se respeta; sin teléfono se
   abre el selector de contactos de WhatsApp. No hay integración ni costo: el
   mensaje sale del WhatsApp del propio vendedor.
-- **Mensaje a compradores** (organizador, en Participantes → Compradores): un
-  mensaje para todos, armado con las etapas de la rifa ("ya tenemos nuestro
+- **Mensaje a compradores** (organizador, en Participantes → Compradores). Dos
+  pestañas. **Recordar pago** (abre en esta si alguien debe): la lista de quienes
+  deben ahora, cada uno con "Enviar" a su WhatsApp con el mismo "Recordar pago" de
+  su tarjeta (sus números, lo que debe para jugar el próximo sorteo, tus cuentas);
+  tocar un nombre muestra su mensaje. En una rifa por etapas el recordatorio dice
+  "Para jugar *Etapa 2* (premio $500.000) el 30 de noviembre con Sinuano Noche
+  debes estar al día antes de terminar el 27 de noviembre" (`buyerReminder` en
+  `components/ParticipantsList.tsx`). **Mensaje general**: un mensaje para todos, armado con las etapas de la rifa ("ya tenemos nuestro
   primer ganador… este 30 de noviembre vamos por otros $500.000 con Sinuano
   Noche… seguimos hasta diciembre por el gran premio"), o con el premio, la
   fecha y la lotería en una rifa sin etapas. Se puede editar; `{nombre}` se

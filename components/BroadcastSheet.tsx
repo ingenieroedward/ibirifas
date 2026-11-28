@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { BottomSheet } from "@/components/BottomSheet";
 import { CopyButton } from "@/components/CopyButton";
-import { groupByBuyer, type Participant } from "@/components/ParticipantsList";
+import { buyerReminder, groupByBuyer, type Participant } from "@/components/ParticipantsList";
 import { publicLinkUrl } from "@/components/PublicLinkSheet";
 import { formatCurrency, formatNumberValue } from "@/lib/format";
 import { standingOf, type StageSettings } from "@/lib/stages";
@@ -17,7 +17,13 @@ import {
   whatsAppUrl,
 } from "@/lib/whatsapp";
 
-type BroadcastRaffle = Pick<RaffleDTO, "id" | "name" | "prizeLabel" | "drawDate" | "lottery" | "stages" | "numbers" | "groups" | "publicToken">;
+type BroadcastRaffle = Pick<
+  RaffleDTO,
+  "id" | "name" | "prizeLabel" | "drawDate" | "drawTrigger" | "lottery" | "stages" | "numbers" | "groups" | "publicToken" | "accounts"
+>;
+
+/** "Recordar pago": each debtor gets their own reminder; "general": one message for everyone. */
+type Mode = "reminder" | "general";
 
 type Audience = "all" | "upToDate" | "owing";
 
@@ -25,6 +31,8 @@ interface Recipient extends Participant {
   /** What they must pay now (stages: to play the draw being collected; otherwise their unpaid numbers). */
   due: number;
   dueLine: string | null;
+  /** Their "Recordar pago" text (null when they owe nothing now). */
+  reminder: string | null;
 }
 
 /** Who was already sent the message today, so leaving for WhatsApp and coming back keeps the checkmarks. */
@@ -104,15 +112,26 @@ export function BroadcastSheet({
         ...p,
         due,
         dueLine: due > 0 ? broadcastDueLine({ sets, looseValues, amount: due, lastDay }) : null,
+        reminder: due > 0 ? buyerReminder(p, { groups: raffle.groups, priceOf, raffle, stageSettings }) : null,
       };
     });
-  }, [raffle.numbers, raffle.groups, stageSettings, priceOf]);
+  }, [raffle, stageSettings, priceOf]);
 
   const owingCount = recipients.filter((r) => r.due > 0).length;
-  const visible = recipients.filter((r) => (audience === "owing" ? r.due > 0 : audience === "upToDate" ? r.due === 0 : true));
+  const [mode, setMode] = useState<Mode>(() => (owingCount > 0 ? "reminder" : "general"));
+  // The debtor whose reminder is shown as the example.
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const debtors = recipients.filter((r) => r.reminder);
+  const preview = debtors.find((r) => r.key === previewKey) ?? debtors[0] ?? null;
+  const visible =
+    mode === "reminder"
+      ? debtors
+      : recipients.filter((r) => (audience === "owing" ? r.due > 0 : audience === "upToDate" ? r.due === 0 : true));
   const reachable = visible.filter((r) => normalizeWhatsAppPhone(r.phone));
   const withoutPhone = visible.length - reachable.length;
-  const sentCount = reachable.filter((r) => sent.has(r.key)).length;
+  // Sent marks are kept apart per kind of message: a reminder sent doesn't tick the general message.
+  const sentId = (r: Recipient) => (mode === "reminder" ? `r:${r.key}` : r.key);
+  const sentCount = reachable.filter((r) => sent.has(sentId(r))).length;
   const groupText = personalizeBroadcast(text, null);
 
   const toggleLink = (on: boolean) => {
@@ -143,69 +162,106 @@ export function BroadcastSheet({
 
   return (
     <BottomSheet title="Mensaje a compradores" subtitle={raffle.name} onClose={onClose}>
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor="broadcastText" className="text-sm font-medium text-text-muted">
-            Mensaje
-          </label>
-          {edited && (
+      {owingCount > 0 && (
+        <div className="grid grid-cols-2 gap-1 rounded-full border border-line bg-surface-2 p-1" role="tablist" aria-label="Tipo de mensaje">
+          {(
+            [
+              ["reminder", "Recordar pago"],
+              ["general", "Mensaje general"],
+            ] as const
+          ).map(([value, label]) => (
             <button
+              key={value}
               type="button"
-              onClick={() => {
-                setText(template(includeLink));
-                setEdited(false);
-              }}
-              className="text-xs font-semibold text-gold-400"
+              role="tab"
+              aria-selected={mode === value}
+              onClick={() => setMode(value)}
+              className={`h-10 rounded-full text-sm font-semibold transition ${mode === value ? "bg-gold-400 text-[#241a02]" : "text-text-muted"}`}
             >
-              Volver al sugerido
+              {label}
             </button>
-          )}
+          ))}
         </div>
-        <textarea
-          id="broadcastText"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setEdited(true);
-          }}
-          rows={12}
-          className="w-full rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm leading-relaxed text-text outline-none focus:border-gold-400"
-        />
-        <p className="text-xs text-text-muted">
-          <span className="font-mono text-gold-400">{NAME_TOKEN}</span> se cambia por el nombre de cada persona. Los
-          asteriscos salen en negrita en WhatsApp.
-        </p>
-      </div>
+      )}
 
-      <div className="space-y-2">
-        {link && (
-          <Toggle checked={includeLink} onChange={toggleLink} label="Incluir el enlace de la rifa" />
-        )}
-        {owingCount > 0 && (
-          <Toggle
-            checked={addDue}
-            onChange={setAddDue}
-            label="Agregar a quien debe lo que le falta pagar"
-            hint={stageSettings ? "Lo que necesita para jugar el próximo sorteo y hasta cuándo." : "Sus números pendientes y el valor."}
-          />
-        )}
-      </div>
-
-      <div className="rounded-2xl border border-line bg-bg-elevated p-4">
-        <p className="text-sm font-semibold text-text">Para un grupo o tu estado</p>
-        <p className="mt-0.5 text-xs text-text-muted">El mismo mensaje, sin nombre.</p>
-        <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            onClick={shareToGroup}
-            className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-[#25d366] px-4 text-sm font-bold text-[#062b14] transition active:scale-95"
-          >
-            <WhatsAppGlyph className="h-4 w-4" />
-            Compartir
-          </button>
-          <CopyButton text={groupText} label="mensaje" className="h-10 px-4" />
+      {mode === "reminder" && preview ? (
+        <div className="space-y-2">
+          <p className="text-sm text-text-muted">
+            A cada uno le llega su mensaje: sus números, lo que debe ahora{stageSettings ? " para jugar el próximo sorteo" : ""} y tus
+            cuentas de pago. Así le llega a <span className="font-semibold text-text">{preview.name.trim().split(/\s+/)[0]}</span>:
+          </p>
+          <div className="whitespace-pre-wrap rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm leading-relaxed text-text" data-testid="reminder-preview">
+            {preview.reminder}
+          </div>
+          <p className="text-xs text-text-muted">Toca un nombre de la lista para ver su mensaje.</p>
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="broadcastText" className="text-sm font-medium text-text-muted">
+                Mensaje
+              </label>
+              {edited && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setText(template(includeLink));
+                    setEdited(false);
+                  }}
+                  className="text-xs font-semibold text-gold-400"
+                >
+                  Volver al sugerido
+                </button>
+              )}
+            </div>
+            <textarea
+              id="broadcastText"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setEdited(true);
+              }}
+              rows={12}
+              className="w-full rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm leading-relaxed text-text outline-none focus:border-gold-400"
+            />
+            <p className="text-xs text-text-muted">
+              <span className="font-mono text-gold-400">{NAME_TOKEN}</span> se cambia por el nombre de cada persona. Los
+              asteriscos salen en negrita en WhatsApp.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            {link && (
+              <Toggle checked={includeLink} onChange={toggleLink} label="Incluir el enlace de la rifa" />
+            )}
+            {owingCount > 0 && (
+              <Toggle
+                checked={addDue}
+                onChange={setAddDue}
+                label="Agregar a quien debe lo que le falta pagar"
+                hint={stageSettings ? "Lo que necesita para jugar el próximo sorteo y hasta cuándo." : "Sus números pendientes y el valor."}
+              />
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-line bg-bg-elevated p-4">
+            <p className="text-sm font-semibold text-text">Para un grupo o tu estado</p>
+            <p className="mt-0.5 text-xs text-text-muted">El mismo mensaje, sin nombre.</p>
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={shareToGroup}
+                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-[#25d366] px-4 text-sm font-bold text-[#062b14] transition active:scale-95"
+              >
+                <WhatsAppGlyph className="h-4 w-4" />
+                Compartir
+              </button>
+              <CopyButton text={groupText} label="mensaje" className="h-10 px-4" />
+            </div>
+          </div>
+        </>
+      )}
 
       <div className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
@@ -216,6 +272,7 @@ export function BroadcastSheet({
             </p>
           )}
         </div>
+        {mode === "general" && (
         <div className="flex gap-2" role="tablist" aria-label="A quién">
           <Chip active={audience === "all"} onClick={() => setAudience("all")}>
             Todos · {recipients.length}
@@ -227,6 +284,7 @@ export function BroadcastSheet({
             Deben · {owingCount}
           </Chip>
         </div>
+        )}
 
         {visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-text-muted">Nadie en este grupo.</p>
@@ -234,23 +292,29 @@ export function BroadcastSheet({
           <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
             {visible.map((r) => {
               const phone = normalizeWhatsAppPhone(r.phone);
-              const done = sent.has(r.key);
-              const message = personalizeBroadcast(text, r.name, addDue ? r.dueLine : null);
+              const done = sent.has(sentId(r));
+              const message = mode === "reminder" ? r.reminder! : personalizeBroadcast(text, r.name, addDue ? r.dueLine : null);
               return (
                 <li key={r.key} className={`flex items-center gap-3 px-4 py-3 ${done ? "bg-green-500/5" : ""}`}>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-text">{r.name}</p>
-                    <p className="truncate text-xs text-text-muted">
+                  <button
+                    type="button"
+                    disabled={mode !== "reminder"}
+                    onClick={() => setPreviewKey(r.key)}
+                    aria-label={mode === "reminder" ? `Ver el mensaje de ${r.name}` : undefined}
+                    className="min-w-0 flex-1 text-left disabled:cursor-default"
+                  >
+                    <span className={`block truncate text-sm font-semibold ${mode === "reminder" && preview?.key === r.key ? "text-gold-400" : "text-text"}`}>{r.name}</span>
+                    <span className="block truncate text-xs text-text-muted">
                       {r.numbers.map((n) => formatNumberValue(n.value)).join(", ")}
                       {r.due > 0 && <span className="text-gold-400"> · debe {formatCurrency(r.due)}</span>}
-                    </p>
-                  </div>
+                    </span>
+                  </button>
                   {phone ? (
                     <a
                       href={whatsAppUrl(phone, message)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => markSent(r.key)}
+                      onClick={() => markSent(sentId(r))}
                       aria-label={`Enviar a ${r.name}`}
                       className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition active:scale-95 ${
                         done ? "border border-green-500/40 text-green-400" : "bg-[#25d366] text-[#062b14]"
@@ -269,7 +333,7 @@ export function BroadcastSheet({
         {withoutPhone > 0 && (
           <p className="text-xs text-text-muted">
             {withoutPhone === 1 ? "1 persona no tiene" : `${withoutPhone} personas no tienen`} teléfono: agrégalo desde
-            Participantes o mándales el mensaje del grupo.
+            Participantes{mode === "general" ? " o mándales el mensaje del grupo" : ""}.
           </p>
         )}
       </div>
