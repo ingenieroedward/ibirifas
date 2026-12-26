@@ -191,7 +191,7 @@ export async function sweepAllRaffles(now: Date = new Date()): Promise<SweepResu
 async function sweepStageDeadline(raffleId: string, now: Date): Promise<number> {
   const raffle = await prisma.raffle.findUnique({
     where: { id: raffleId },
-    select: { name: true, ownerId: true, autoRelease: true, expiryNoticeAt: true, stageDeadlineDays: true, stages: true },
+    select: { name: true, ownerId: true, autoRelease: true, expiryNoticeAt: true, stageDeadlineDays: true, drawTime: true, stages: true },
   });
   if (!raffle || raffle.stages.length === 0) return 0;
   const stages = raffle.stages.map((s) => ({
@@ -204,7 +204,7 @@ async function sweepStageDeadline(raffleId: string, now: Date): Promise<number> 
   }));
   const stage = currentPaidStage(stages);
   if (!stage) return 0;
-  const deadline = deadlineOf(stage, raffle.stageDeadlineDays);
+  const deadline = deadlineOf(stage, { days: raffle.stageDeadlineDays, drawTime: raffle.drawTime });
   if (!deadline || now < deadline) return 0;
   const needed = installmentsNeeded(stage, stages);
 

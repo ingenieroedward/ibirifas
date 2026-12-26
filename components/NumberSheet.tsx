@@ -22,7 +22,9 @@ interface NumberSheetProps {
   onSave: (id: string, input: UpdateNumberInput) => Promise<void>;
   /** A raffle by stages: the number is paid in installments instead of "Marcar como pagado". */
   stageSettings?: StageSettings | null;
-  onQuotas?: (id: string, action: QuotaAction, method: PaymentMethod) => Promise<void>;
+  onQuotas?: (id: string, action: QuotaAction, method: PaymentMethod, paidAt?: string | null) => Promise<void>;
+  /** The organizer fixes when an installment was paid (omitted for sellers). */
+  onEditQuotaDate?: (id: string, quota: number, paidAt: string) => Promise<void>;
   /** Reject the receipt a buyer sent (it is removed; they are told why). */
   onRejectReceipt?: (id: string, reason: string | null) => Promise<void>;
   /** Save the buyer's phone on a sold number (for buyers registered without one). */
@@ -44,6 +46,7 @@ export function NumberSheet({
   onSave,
   stageSettings = null,
   onQuotas,
+  onEditQuotaDate,
   onRejectReceipt,
   onEditPhone,
 }: NumberSheetProps) {
@@ -68,6 +71,7 @@ export function NumberSheet({
         onSave={onSave}
         stageSettings={stageSettings}
         onQuotas={onQuotas}
+        onEditQuotaDate={onEditQuotaDate}
         onRejectReceipt={onRejectReceipt}
         onEditPhone={onEditPhone}
       />
@@ -84,6 +88,7 @@ function SheetContent({
   onSave,
   stageSettings,
   onQuotas,
+  onEditQuotaDate,
   onRejectReceipt,
   onEditPhone,
 }: {
@@ -94,7 +99,8 @@ function SheetContent({
   onClose: () => void;
   onSave: (id: string, input: UpdateNumberInput) => Promise<void>;
   stageSettings: StageSettings | null;
-  onQuotas?: (id: string, action: QuotaAction, method: PaymentMethod) => Promise<void>;
+  onQuotas?: (id: string, action: QuotaAction, method: PaymentMethod, paidAt?: string | null) => Promise<void>;
+  onEditQuotaDate?: (id: string, quota: number, paidAt: string) => Promise<void>;
   onRejectReceipt?: (id: string, reason: string | null) => Promise<void>;
   /** Saves the buyer's phone on a sold number (for buyers registered without one). */
   onEditPhone?: (id: string, phone: string | null) => Promise<void>;
@@ -368,7 +374,8 @@ function SheetContent({
                 number={number}
                 settings={stageSettings}
                 canCollect
-                onQuotas={(action, method) => onQuotas(number.id, action, method)}
+                onQuotas={(action, method, paidAt) => onQuotas(number.id, action, method, paidAt)}
+                onEditDate={onEditQuotaDate ? (quota, paidAt) => onEditQuotaDate(number.id, quota, paidAt) : undefined}
               />
             )}
 

@@ -28,6 +28,15 @@ export function whatsAppUrl(phone: string | null | undefined, text: string): str
   return `https://wa.me/${number ?? ""}?text=${encodeURIComponent(text)}`;
 }
 
+/**
+ * "antes de terminar el 27 de noviembre de 2026", or, when payments count until the draw's hour (lastPayDay gives
+ * "30 de noviembre de 2026 a las 10:30 p. m."), "antes de las 10:30 p. m. del 30 de noviembre de 2026".
+ */
+function payBefore(lastDay: string): string {
+  const m = /^(.*) a las (.*)$/.exec(lastDay);
+  return m ? `antes de las ${m[2]} del ${m[1]}` : `antes de terminar el ${lastDay}`;
+}
+
 /** Intl puts a non-breaking space after "$"; plain spaces read better in a chat. */
 function money(amount: number): string {
   return formatCurrency(amount).replace(/ /g, " ");
@@ -79,7 +88,7 @@ export function stageReminderNote(
   lastDay: string | null,
 ): string {
   const lottery = stage.lottery || raffleLottery;
-  return `Para jugar *${stage.label}* (premio ${stage.prize})${stage.drawDate ? ` el ${formatDayMonth(stage.drawDate)}` : ""}${lottery ? ` con ${lottery}` : ""} debes estar al día${lastDay ? ` antes de terminar el ${lastDay}` : ""}.`;
+  return `Para jugar *${stage.label}* (premio ${stage.prize})${stage.drawDate ? ` el ${formatDayMonth(stage.drawDate)}` : ""}${lottery ? ` con ${lottery}` : ""} debes estar al día${lastDay ? ` ${payBefore(lastDay)}` : ""}.`;
 }
 
 export function buildReminderMessage(c: ReminderContext): string {
@@ -254,5 +263,5 @@ export function personalizeBroadcast(text: string, buyerName: string | null, ext
 
 /** The line added to a buyer's copy when they owe: what, how much and by when. */
 export function broadcastDueLine(c: { sets: string[]; looseValues: number[]; amount: number; lastDay?: string | null }): string {
-  return `Recuerda: para jugar con ${describeHoldings(c.sets, c.looseValues)} te falta pagar *${money(c.amount)}*${c.lastDay ? ` antes de terminar el ${c.lastDay}` : ""}.`;
+  return `Recuerda: para jugar con ${describeHoldings(c.sets, c.looseValues)} te falta pagar *${money(c.amount)}*${c.lastDay ? ` ${payBefore(c.lastDay)}` : ""}.`;
 }

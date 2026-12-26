@@ -140,6 +140,21 @@ producción. El superadmin entra **sin** código de organización.
   dígitos recibe el `57` solo; uno con código de país se respeta; sin teléfono se
   abre el selector de contactos de WhatsApp. No hay integración ni costo: el
   mensaje sale del WhatsApp del propio vendedor.
+- **Fecha real de las cuotas** (rifas por etapas, solo el organizador): en la hoja
+  del número cada cuota muestra cuándo se pagó ("Pagó: 21 de dic, 6:00 p. m.") y
+  "Cambiar fecha" la corrige (hora de Colombia), para un pago que llegó a tiempo
+  pero se registró después. Al cobrar, "¿Te pagó otro día?" registra la cuota con
+  esa fecha (lo que debe y el descuento se calculan para ese momento). No puede
+  ser en el futuro ni de hace más de 400 días; los vendedores no pueden. Cada
+  cambio queda en Actividad. Un resultado de etapa ya registrado no se recalcula:
+  se deshace y se registra otra vez (`lib/paidAt.ts`,
+  `PATCH /api/numbers/[id]/quotas/[quota]`).
+- **Cierre de pagos por etapa**: con N días de plazo, las cuotas pagadas hasta el
+  final (medianoche de Colombia) del día N antes del sorteo juegan; con 0 días,
+  hasta la hora del sorteo ese mismo día (la "Hora de los sorteos" de la rifa; sin
+  hora, hasta el final del día). Los textos dicen "hasta el 30 de noviembre de
+  2026 a las 10:30 p. m." y el recordatorio "antes de las 10:30 p. m. del 30 de
+  noviembre de 2026" (`deadlineOf` / `lastPayDay` en `lib/stages.ts`).
 - **Mensaje a compradores** (organizador, en Participantes → Compradores). Dos
   pestañas. **Recordar pago** (abre en esta si alguien debe): la lista de quienes
   deben ahora, cada uno con "Enviar" a su WhatsApp con el mismo "Recordar pago" de

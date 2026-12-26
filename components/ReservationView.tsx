@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { formatCurrency, formatDate, formatNumberValue } from "@/lib/format";
+import { formatCurrency, formatDate, formatNumberValue, withPeriod } from "@/lib/format";
 import { rememberReservation } from "@/lib/myReservations";
 import { pageThemeStyle } from "@/lib/theme";
 import type { ReservationDTO } from "@/lib/types";
@@ -127,7 +127,7 @@ function Details({
                 ? `No pudieron aprobar el comprobante que enviaste.${r.rejectReason ? ` Motivo: ${r.rejectReason}.` : ""} Puedes subir uno nuevo abajo.`
                 : st && st.paid > 0
                   ? st.dueNow > 0
-                    ? `Para jugar ${st.nextStage ?? "el próximo sorteo"} paga ${formatCurrency(st.dueNow)}${st.lastDay ? ` hasta el ${st.lastDay}` : ""}.`
+                    ? withPeriod(`Para jugar ${st.nextStage ?? "el próximo sorteo"} paga ${formatCurrency(st.dueNow)}${st.lastDay ? ` hasta el ${st.lastDay}` : ""}`)
                     : `Estás al día${st.nextStage ? ` para ${st.nextStage}` : ""}.`
                   : "Paga y sube aquí la foto del comprobante."}
         </p>

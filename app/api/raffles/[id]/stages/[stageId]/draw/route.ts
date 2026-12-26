@@ -22,7 +22,7 @@ async function load(req: NextRequest, { params }: Params) {
   const { id, stageId } = await params;
   const raffle = await prisma.raffle.findUnique({
     where: { id },
-    select: { id: true, name: true, ownerId: true, status: true, totalNumbers: true, stageDeadlineDays: true, stages: { orderBy: { position: "asc" } } },
+    select: { id: true, name: true, ownerId: true, status: true, totalNumbers: true, stageDeadlineDays: true, drawTime: true, stages: { orderBy: { position: "asc" } } },
   });
   const tenantId = tenantIdFor(user);
   if (!raffle || !tenantId || raffle.ownerId !== tenantId) return { error: NextResponse.json({ error: "Rifa no encontrada" }, { status: 404 }) };
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest, ctx: Params) {
       number.quotas.map((q) => ({ quota: q.quota, paidAt: q.paidAt.toISOString() })),
       asLike(stage),
       raffle.stages.map(asLike),
-      raffle.stageDeadlineDays,
+      { days: raffle.stageDeadlineDays, drawTime: raffle.drawTime },
       now,
     );
   const outcome = plays ? "won" : "house";

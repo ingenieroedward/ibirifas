@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { formatCurrency, formatDrawDate, formatNumberValue } from "@/lib/format";
-import { currentStage, installmentsNeeded, lastPayDay, playsStage, standingOf, type StageSettings } from "@/lib/stages";
+import { currentStage, installmentsNeeded, lastPayDay, payByOf, playsStage, standingOf, type StageSettings } from "@/lib/stages";
 import type { RaffleDTO, RaffleStageDTO } from "@/lib/types";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Spinner } from "@/components/Spinner";
@@ -49,7 +49,7 @@ export function StagesPanel({
       <ol className="space-y-2">
         {settings.stages.map((stage) => {
           const isNext = next?.id === stage.id;
-          const day = stage.bonus ? null : lastPayDay(stage, settings.deadlineDays);
+          const day = stage.bonus ? null : lastPayDay(stage, payByOf(settings));
           return (
             <li
               key={stage.id}
@@ -184,7 +184,7 @@ function DrawStageSheet({
   const invalid = value !== null && (!Number.isInteger(value) || value < 0 || value >= raffle.totalNumbers);
   const number = value !== null && !invalid ? raffle.numbers.find((n) => n.value === value) : undefined;
   const holder = number && number.status !== "available" ? number : null;
-  const plays = holder ? playsStage(holder.quotas, stage, settings.stages, settings.deadlineDays) : false;
+  const plays = holder ? playsStage(holder.quotas, stage, settings.stages, payByOf(settings)) : false;
   const remaining = settings.stages.filter((s) => !s.outcome && s.id !== stage.id).length;
 
   return (

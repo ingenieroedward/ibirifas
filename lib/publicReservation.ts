@@ -65,6 +65,7 @@ export async function getReservation(token: string, key: string): Promise<Reserv
   const stageSettings = stageSettingsOf({
     stages: raffle.stages.map(toStageDTO),
     stageDeadlineDays: raffle.stageDeadlineDays,
+    drawTime: raffle.drawTime,
     fullPayPerk: raffle.fullPayPerk === "discount" || raffle.fullPayPerk === "draw" ? raffle.fullPayPerk : "none",
     fullPayDiscount: raffle.fullPayDiscount,
   });

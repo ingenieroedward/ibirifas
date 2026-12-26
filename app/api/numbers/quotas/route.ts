@@ -12,22 +12,26 @@ import { notifyTeam } from "@/lib/push";
 import { collectingStage, deadlineOf, installmentPrices, installmentsNeeded, paidStages } from "@/lib/stages";
 import type { PaymentStatus } from "@/lib/types";
 import { buyerRowSelect, emailBuyers, mailOrigin } from "@/lib/buyerMail";
+import { paidAtProblem } from "@/lib/paidAt";
 
 const schema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("next"),
     ids: z.array(z.string().min(1)).min(1).max(100),
     paymentMethod: z.enum(["cash", "nequi", "breb", "transfer", "other"]),
+    paidAt: z.string().datetime({ offset: true }).optional(),
   }),
   z.object({
     action: z.literal("due"),
     ids: z.array(z.string().min(1)).min(1).max(100),
     paymentMethod: z.enum(["cash", "nequi", "breb", "transfer", "other"]),
+    paidAt: z.string().datetime({ offset: true }).optional(),
   }),
   z.object({
     action: z.literal("all"),
     ids: z.array(z.string().min(1)).min(1).max(100),
     paymentMethod: z.enum(["cash", "nequi", "breb", "transfer", "other"]),
+    paidAt: z.string().datetime({ offset: true }).optional(),
   }),
   z.object({ action: z.literal("undo"), ids: z.array(z.string().min(1)).min(1).max(100) }),
 ]);
@@ -43,6 +47,8 @@ class Conflict extends Error {}
  *   paid yet and the first stage's deadline hasn't passed);
  * - "undo" takes back each number's last installment.
  * A number with every installment paid becomes "paid". All or nothing.
+ * The organizer may give `paidAt`, when the buyer really paid (a transfer that arrived on time but is registered
+ * later): the installments are dated then, and "due" and the discount are worked out for that moment.
  */
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser(req);
@@ -54,6 +60,12 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
   const input = parsed.data;
   const ids = [...new Set(input.ids)];
+  const givenPaidAt = input.action !== "undo" && input.paidAt ? new Date(input.paidAt) : null;
+  if (givenPaidAt) {
+    if (user.role !== "ORGANIZER") return NextResponse.json({ error: "Solo el organizador puede poner otra fecha de pago." }, { status: 403 });
+    const problem = paidAtProblem(givenPaidAt);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+  }
 
   const found = await prisma.raffleNumber.findMany({
     where: { id: { in: ids } },
@@ -71,7 +83,7 @@ export async function POST(req: NextRequest) {
   if (blocked) return blocked;
   const raffle = await prisma.raffle.findUniqueOrThrow({
     where: { id: raffleId },
-    select: { name: true, fullPayPerk: true, fullPayDiscount: true, stageDeadlineDays: true, stages: true },
+    select: { name: true, fullPayPerk: true, fullPayDiscount: true, stageDeadlineDays: true, drawTime: true, stages: true },
   });
   const stages = raffle.stages.map((s) => ({
     position: s.position,
@@ -84,10 +96,12 @@ export async function POST(req: NextRequest) {
   if (stages.length === 0) return NextResponse.json({ error: "Esta rifa no es por etapas." }, { status: 400 });
   const prices = installmentPrices(stages);
   const count = prices.length;
-  const now = new Date();
-  const firstDeadline = paidStages(stages)[0] ? deadlineOf(paidStages(stages)[0]!, raffle.stageDeadlineDays) : null;
+  // When the money came in: now, or the moment the organizer says the buyer paid.
+  const now = givenPaidAt ?? new Date();
+  const payBy = { days: raffle.stageDeadlineDays, drawTime: raffle.drawTime };
+  const firstDeadline = paidStages(stages)[0] ? deadlineOf(paidStages(stages)[0]!, payBy) : null;
   // A stage whose deadline passed is no longer collected: "due" catches up to the next one (lib/stages.ts).
-  const collecting = collectingStage(stages, raffle.stageDeadlineDays, now);
+  const collecting = collectingStage(stages, payBy, now);
   const neededNow = collecting ? installmentsNeeded(collecting, stages) : count;
   const discountApplies = raffle.fullPayPerk === "discount" && (raffle.fullPayDiscount ?? 0) > 0 && (!firstDeadline || now <= firstDeadline);
 
