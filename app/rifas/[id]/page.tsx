@@ -13,6 +13,7 @@ import {
   getRaffleById,
   getRaffles,
   payQuotas,
+  setQuotaPaidAt,
   setPublicLink,
   setRaffleStatus,
   updateRaffle,
@@ -606,11 +607,26 @@ export default function RaffleDashboardPage() {
     [pickedIds, mergeNumbers, show, exitSelection, refreshAfterConflict],
   );
 
+  /** The organizer fixes when an installment was paid (a transfer that came in on time, registered later). */
+  const handleQuotaDate = useCallback(
+    async (id: string, quota: number, paidAt: string) => {
+      try {
+        const updated = await setQuotaPaidAt(id, quota, paidAt);
+        mergeNumbers([updated]);
+        show(`Fecha de la cuota ${quota} guardada`, "success");
+      } catch (err) {
+        show(err instanceof ApiError ? err.message : "No se pudo guardar. Inténtalo de nuevo.", "error");
+        throw err;
+      }
+    },
+    [mergeNumbers, show],
+  );
+
   /** Installments of a raffle by stages, for one number or all of a buyer's. */
   const handleQuotas = useCallback(
-    async (ids: string[], action: QuotaAction, method: PaymentMethod) => {
+    async (ids: string[], action: QuotaAction, method: PaymentMethod, paidAt?: string | null) => {
       try {
-        const updated = await payQuotas(ids, action, method);
+        const updated = await payQuotas(ids, action, method, paidAt);
         mergeNumbers(updated);
         show(
           action === "undo"
@@ -1113,7 +1129,8 @@ export default function RaffleDashboardPage() {
         onClose={() => setSelectedId(null)}
         onSave={handleSave}
         stageSettings={stageSettings}
-        onQuotas={(id, action, method) => handleQuotas([id], action, method)}
+        onQuotas={(id, action, method, paidAt) => handleQuotas([id], action, method, paidAt)}
+        onEditQuotaDate={isOrganizer ? handleQuotaDate : undefined}
         onRejectReceipt={handleRejectReceipt}
         onEditPhone={(id, phone) => {
           const n = raffle?.numbers.find((x) => x.id === id);

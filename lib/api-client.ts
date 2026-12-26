@@ -247,10 +247,20 @@ export async function payQuotas(
   ids: string[],
   action: QuotaAction,
   paymentMethod: PaymentMethod = "cash",
+  /** When the buyer really paid (organizer only); omitted = now. */
+  paidAt?: string | null,
 ): Promise<RaffleNumberDTO[]> {
   return request<RaffleNumberDTO[]>("/api/numbers/quotas", {
     method: "POST",
-    body: JSON.stringify(action === "undo" ? { ids, action } : { ids, action, paymentMethod }),
+    body: JSON.stringify(action === "undo" ? { ids, action } : { ids, action, paymentMethod, ...(paidAt ? { paidAt } : {}) }),
+  });
+}
+
+/** Change when an installment was paid (organizer only); returns the number as it is now. */
+export async function setQuotaPaidAt(numberId: string, quota: number, paidAt: string): Promise<RaffleNumberDTO> {
+  return request<RaffleNumberDTO>(`/api/numbers/${numberId}/quotas/${quota}`, {
+    method: "PATCH",
+    body: JSON.stringify({ paidAt }),
   });
 }
 

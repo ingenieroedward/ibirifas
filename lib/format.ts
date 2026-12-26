@@ -4,6 +4,11 @@ const currencyFormatter = new Intl.NumberFormat("es-CO", {
   maximumFractionDigits: 0,
 });
 
+/** Ends a sentence with one period: a last pay day can already end in one ("… a las 10:30 p. m."). */
+export function withPeriod(text: string): string {
+  return text.endsWith(".") ? text : `${text}.`;
+}
+
 export function formatCurrency(amount: number): string {
   return currencyFormatter.format(amount);
 }

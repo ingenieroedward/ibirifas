@@ -48,10 +48,10 @@ export function stageChatLines(raffle: StagesInfo): string[] {
     "",
     `Valor del número: ${money(total)}, en ${prices.length} cuotas${same ? ` de ${money(prices[0]!)}` : `: ${prices.map(money).join(" + ")}`}.`,
   );
-  const firstDay = paid[0] ? lastPayDay(paid[0], raffle.stageDeadlineDays) : null;
+  const firstDay = paid[0] ? lastPayDay(paid[0], { days: raffle.stageDeadlineDays, drawTime: raffle.drawTime }) : null;
   const days = raffle.stageDeadlineDays;
   lines.push(
-    `Cada cuota debe estar paga ${days === 0 ? "a más tardar el día" : `${days} ${days === 1 ? "día" : "días"} antes`} de su sorteo; si sale un número que no está al día, el premio queda en la casa.`,
+    `Cada cuota debe estar paga ${days === 0 ? (raffle.drawTime ? "antes de la hora" : "a más tardar el día") : `${days} ${days === 1 ? "día" : "días"} antes`} de su sorteo; si sale un número que no está al día, el premio queda en la casa.`,
   );
   const bonus = stages.find((st) => st.bonus);
   if (raffle.fullPayPerk === "discount" && raffle.fullPayDiscount) {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { getActivity } from "@/lib/api-client";
 import { formatCurrency, formatDate, formatNumberValue } from "@/lib/format";
+import { formatPaidAt } from "@/lib/paidAt";
 import type { ActivityDTO } from "@/lib/types";
 import { AppHeader } from "@/components/AppHeader";
 import { Spinner } from "@/components/Spinner";
@@ -14,6 +15,7 @@ const ACTION: Record<string, { label: string; tone: string }> = {
   "raffle.restored": { label: "Restauró la rifa", tone: "border-green-500/40 text-green-300" },
   "raffle.purged": { label: "Se borró para siempre", tone: "border-line text-text-muted" },
   "pack.purchased": { label: "Compró un paquete", tone: "border-gold-600/50 text-gold-400" },
+  "quota.dateChanged": { label: "Cambió la fecha de un pago", tone: "border-gold-600/50 text-gold-300" },
 };
 
 /**
@@ -81,6 +83,11 @@ export default function ActivityPage() {
                 raffles?: number;
                 amount?: number;
                 method?: string;
+                number?: number;
+                buyerName?: string | null;
+                quota?: number;
+                from?: string;
+                to?: string;
               } | null;
               return (
                 <li key={r.id} className="rounded-2xl border border-line bg-bg-elevated p-4 shadow-card">
@@ -94,6 +101,12 @@ export default function ActivityPage() {
                   </p>
                   {r.action === "pack.purchased" && typeof d?.amount === "number" && (
                     <p className="mt-1 text-xs text-text-muted">Pagó {formatCurrency(d.amount)} {d.method === "comprobante" ? "por transferencia (comprobante aprobado)" : "por Bre-B"}</p>
+                  )}
+                  {r.action === "quota.dateChanged" && typeof d?.number === "number" && d.from && d.to && (
+                    <p className="mt-1 text-xs text-text-muted">
+                      Número {formatNumberValue(d.number)}
+                      {d.buyerName ? ` (${d.buyerName})` : ""} · cuota {d.quota}: de {formatPaidAt(d.from)} a {formatPaidAt(d.to)}
+                    </p>
                   )}
                   {d && typeof d.sold === "number" && (
                     <p className="mt-1 text-xs text-text-muted">

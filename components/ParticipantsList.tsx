@@ -13,6 +13,7 @@ import {
   collectedOn,
   collectingStage,
   installmentPrices,
+  payByOf,
   quotaBadge,
   standingOf,
   type StageSettings,
@@ -340,7 +341,7 @@ export function buyerReminder(
     const prices = installmentPrices(stageSettings.stages);
     const due = owed.reduce((sum, n) => sum + standingOf(n.quotas, stageSettings, at).due, 0);
     amount = due > 0 ? due : owed.reduce((sum, n) => sum + (prices[n.quotas.length] ?? 0), 0);
-    const stage = collectingStage(stageSettings.stages, stageSettings.deadlineDays, at);
+    const stage = collectingStage(stageSettings.stages, payByOf(stageSettings), at);
     const lastDay = p.numbers[0] ? standingOf(p.numbers[0].quotas, stageSettings, at).lastDay : null;
     stageNote = stage ? stageReminderNote(stage, raffle.lottery, lastDay) : null;
   }

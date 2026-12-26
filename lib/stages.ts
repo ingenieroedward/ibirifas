@@ -1,12 +1,14 @@
-import { formatCurrency, formatDrawDate } from "@/lib/format";
+import { formatCurrency, formatDrawDate, formatDrawTime } from "@/lib/format";
+import { drawCutoff, drawTimeMinutes } from "@/lib/holds";
 import type { FullPayPerk, QuotaDTO, RaffleStageDTO } from "@/lib/types";
 
 /**
  * Rules of a raffle by stages, shared by the server (who plays, what is owed) and the screens.
  *
  * - Every non-bonus stage costs one installment; the k-th of them (in order of play) needs k installments.
- * - An installment counts for a stage only if it was paid by that stage's deadline: the end of the day
- *   `deadlineDays` days before its draw date (with no date, by the time of the draw).
+ * - An installment counts for a stage only if it was paid by that stage's deadline: the end of the day (in Colombia)
+ *   `deadlineDays` days before its draw date; with 0 days, the moment of the draw (the raffle's draw time, or the
+ *   end of the draw day without one). With no date, by the time of the draw.
  * - The bonus stage is played only by numbers that paid every installment by the first stage's deadline.
  */
 
@@ -44,19 +46,41 @@ export function installmentsNeeded(stage: StageLike, stages: StageLike[]): numbe
 }
 
 /**
- * When payments stop counting for `stage`: the end of the day `deadlineDays` days before its draw (with 3 and a
- * draw on the 10th, payments made through the 7th count); null when it has no date. Draw dates are calendar days
- * stored as UTC midnight, so the cutoff is a UTC midnight too.
+ * How long installments count for a stage: days before its draw (`stageDeadlineDays`), and the raffle's draw time
+ * ("22:30"), which matters when payments count until the draw itself (0 days). A bare number means no draw time.
  */
-export function deadlineOf(stage: Pick<RaffleStageDTO, "drawDate">, deadlineDays: number): Date | null {
-  if (!stage.drawDate) return null;
-  return new Date(new Date(stage.drawDate).getTime() - (deadlineDays - 1) * DAY_MS);
+export type PayDeadline = number | { days: number; drawTime?: string | null };
+
+function deadlineParts(deadline: PayDeadline): { days: number; minutes: number | null } {
+  if (typeof deadline === "number") return { days: deadline, minutes: null };
+  return { days: deadline.days, minutes: deadline.days === 0 ? drawTimeMinutes(deadline.drawTime) : null };
 }
 
-/** The last day to pay for `stage`, as a calendar day ("7 de octubre de 2026"); null when it has no date. */
-export function lastPayDay(stage: Pick<RaffleStageDTO, "drawDate">, deadlineDays: number): string | null {
-  const deadline = deadlineOf(stage, deadlineDays);
-  return deadline ? formatDrawDate(new Date(deadline.getTime() - 1).toISOString()) : null;
+/**
+ * When payments stop counting for `stage`: the end of the day, in Colombia, `days` days before its draw (with 3 and
+ * a draw on the 10th, payments made through the 7th count); with 0 days, the draw's time on the draw day (the end
+ * of that day without a time). Null when it has no date. Draw dates are calendar days stored as UTC midnight.
+ */
+export function deadlineOf(stage: Pick<RaffleStageDTO, "drawDate">, deadline: PayDeadline): Date | null {
+  const dayStart = drawCutoff(stage.drawDate);
+  if (dayStart === null) return null;
+  const { days, minutes } = deadlineParts(deadline);
+  if (minutes !== null) return new Date(dayStart + minutes * 60_000);
+  return new Date(dayStart - (days - 1) * DAY_MS);
+}
+
+/**
+ * The last day to pay for `stage`, as a calendar day ("7 de octubre de 2026"), with the hour when payments count
+ * until the draw itself ("30 de noviembre de 2026 a las 10:30 p. m."); null when it has no date.
+ */
+export function lastPayDay(stage: Pick<RaffleStageDTO, "drawDate">, deadline: PayDeadline): string | null {
+  if (!stage.drawDate) return null;
+  const { days, minutes } = deadlineParts(deadline);
+  const day = formatDrawDate(new Date(new Date(stage.drawDate).getTime() - Math.max(days, 0) * DAY_MS).toISOString());
+  if (minutes === null) return day;
+  const h = String(Math.floor(minutes / 60)).padStart(2, "0");
+  const m = String(minutes % 60).padStart(2, "0");
+  return `${day} a las ${formatDrawTime(`${h}:${m}`)}`;
 }
 
 /** The next stage to be played (the first one without a result), or null when all are done. */
@@ -75,10 +99,10 @@ export function currentPaidStage<T extends StageLike>(stages: T[]): T | null {
  * next one, and a buyer who missed the old stage pays both installments to play it (stage 1 missed, stage 2 open:
  * 2 installments, not 1). When every remaining deadline has passed, the last stage still to be played.
  */
-export function collectingStage<T extends StageLike>(stages: T[], deadlineDays: number, at: Date = new Date()): T | null {
+export function collectingStage<T extends StageLike>(stages: T[], payBy: PayDeadline, at: Date = new Date()): T | null {
   const open = paidStages(stages).filter((s) => !s.outcome);
   const stillPayable = open.find((s) => {
-    const deadline = deadlineOf(s, deadlineDays);
+    const deadline = deadlineOf(s, payBy);
     return !deadline || at <= deadline;
   });
   return stillPayable ?? open[open.length - 1] ?? null;
@@ -93,27 +117,27 @@ export function playsStage(
   quotas: QuotaLike[],
   stage: StageLike,
   stages: StageLike[],
-  deadlineDays: number,
+  payBy: PayDeadline,
   at: Date = new Date(),
 ): boolean {
   if (stage.bonus) {
     const first = paidStages(stages)[0];
     if (!first) return false;
-    const cutoff = deadlineOf(first, deadlineDays) ?? at;
+    const cutoff = deadlineOf(first, payBy) ?? at;
     return quotas.filter((q) => new Date(q.paidAt) <= cutoff).length >= installmentCount(stages);
   }
-  const cutoff = deadlineOf(stage, deadlineDays) ?? at;
+  const cutoff = deadlineOf(stage, payBy) ?? at;
   const effective = cutoff < at ? cutoff : at;
   return quotas.filter((q) => new Date(q.paidAt) <= effective).length >= installmentsNeeded(stage, stages);
 }
 
 /**
  * What a number must still pay to play the stage being collected now (catching up earlier installments too).
- * With `deadlineDays`, a stage whose deadline passed is skipped (collectingStage); without it, the next stage
+ * With `payBy`, a stage whose deadline passed is skipped (collectingStage); without it, the next stage
  * still to be played.
  */
-export function amountDueNow(quotas: QuotaLike[], stages: StageLike[], deadlineDays?: number, at: Date = new Date()): number {
-  const stage = deadlineDays === undefined ? currentPaidStage(stages) : collectingStage(stages, deadlineDays, at);
+export function amountDueNow(quotas: QuotaLike[], stages: StageLike[], payBy?: PayDeadline, at: Date = new Date()): number {
+  const stage = payBy === undefined ? currentPaidStage(stages) : collectingStage(stages, payBy, at);
   if (!stage) return 0;
   const prices = installmentPrices(stages);
   const needed = installmentsNeeded(stage, stages);
@@ -141,6 +165,8 @@ export function prizeAmount(prize: string): number | null {
 export interface StageSettings {
   stages: RaffleStageDTO[];
   deadlineDays: number;
+  /** The raffle's draw time ("22:30"): with 0 days, payments count until then on the draw day. */
+  drawTime: string | null;
   perk: FullPayPerk;
   discount: number | null;
 }
@@ -149,6 +175,7 @@ export interface StageSettings {
 export function stageSettingsOf(raffle: {
   stages?: RaffleStageDTO[];
   stageDeadlineDays?: number;
+  drawTime?: string | null;
   fullPayPerk?: FullPayPerk;
   fullPayDiscount?: number | null;
 }): StageSettings | null {
@@ -156,16 +183,22 @@ export function stageSettingsOf(raffle: {
   return {
     stages: sortedStages(raffle.stages),
     deadlineDays: raffle.stageDeadlineDays ?? 3,
+    drawTime: raffle.drawTime ?? null,
     perk: raffle.fullPayPerk ?? "none",
     discount: raffle.fullPayDiscount ?? null,
   };
+}
+
+/** The payment deadline rule of these settings, for deadlineOf / lastPayDay / collectingStage / playsStage. */
+export function payByOf(settings: Pick<StageSettings, "deadlineDays" | "drawTime">): PayDeadline {
+  return { days: settings.deadlineDays, drawTime: settings.drawTime };
 }
 
 /** The up-front discount a number would get by paying everything now (0 when it doesn't apply). */
 export function discountNow(quotas: QuotaLike[], settings: StageSettings, at: Date = new Date()): number {
   if (settings.perk !== "discount" || !settings.discount || quotas.length > 0) return 0;
   const first = paidStages(settings.stages)[0];
-  const deadline = first ? deadlineOf(first, settings.deadlineDays) : null;
+  const deadline = first ? deadlineOf(first, payByOf(settings)) : null;
   return !deadline || at <= deadline ? settings.discount : 0;
 }
 
@@ -184,20 +217,21 @@ export interface Standing {
 }
 
 export function standingOf(quotas: QuotaLike[], settings: StageSettings, at: Date = new Date()): Standing {
-  const stage = collectingStage(settings.stages, settings.deadlineDays, at);
+  const payBy = payByOf(settings);
+  const stage = collectingStage(settings.stages, payBy, at);
   if (!stage) return { stage: null, upToDate: true, late: false, due: 0, lastDay: null };
   const needed = installmentsNeeded(stage, settings.stages);
-  const deadline = deadlineOf(stage, settings.deadlineDays);
+  const deadline = deadlineOf(stage, payBy);
   const passed = !!deadline && at > deadline;
   const upToDate = passed
-    ? playsStage(quotas, stage, settings.stages, settings.deadlineDays, at)
+    ? playsStage(quotas, stage, settings.stages, payBy, at)
     : quotas.length >= needed;
   return {
     stage,
     upToDate,
     late: passed && !upToDate,
-    due: amountDueNow(quotas, settings.stages, settings.deadlineDays, at),
-    lastDay: lastPayDay(stage, settings.deadlineDays),
+    due: amountDueNow(quotas, settings.stages, payBy, at),
+    lastDay: lastPayDay(stage, payBy),
   };
 }
 

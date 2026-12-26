@@ -95,7 +95,7 @@ export function PublicRaffleView({ token, initial }: { token: string; initial: P
     : basePlan;
   const lotteryText = nextStage?.lottery || raffle.lottery;
   // What a number taken today must pay to play the next draw (its first installments).
-  const perNumberNow = byStages ? amountDueNow([], raffle.stages, raffle.stageDeadlineDays) : raffle.numberPrice;
+  const perNumberNow = byStages ? amountDueNow([], raffle.stages, { days: raffle.stageDeadlineDays, drawTime: raffle.drawTime }) : raffle.numberPrice;
   const canReserve = raffle.reservations.open && !closed;
   const { maxLoose, maxSets } = raffle.reservations;
 
@@ -521,7 +521,7 @@ export function PublicRaffleView({ token, initial }: { token: string; initial: P
 function PublicStages({ raffle }: { raffle: PublicRaffleDTO }) {
   const stages = sortedStages(raffle.stages);
   const first = paidStages(stages)[0];
-  const firstDay = first ? lastPayDay(first, raffle.stageDeadlineDays) : null;
+  const firstDay = first ? lastPayDay(first, { days: raffle.stageDeadlineDays, drawTime: raffle.drawTime }) : null;
   const total = totalPrice(stages);
   const bonus = stages.find((st) => st.bonus);
   const days = raffle.stageDeadlineDays;
@@ -534,7 +534,7 @@ function PublicStages({ raffle }: { raffle: PublicRaffleDTO }) {
           sorteo siguiente.
         </li>
         <li>
-          Cada cuota debe estar paga {days === 0 ? "a más tardar el día del sorteo" : `${days} ${days === 1 ? "día" : "días"} antes de su sorteo`}. Si sale
+          Cada cuota debe estar paga {days === 0 ? (raffle.drawTime ? "antes de la hora del sorteo" : "a más tardar el día del sorteo") : `${days} ${days === 1 ? "día" : "días"} antes de su sorteo`}. Si sale
           un número que no está al día, el premio queda en la casa.
         </li>
         {raffle.fullPayPerk === "discount" && raffle.fullPayDiscount ? (

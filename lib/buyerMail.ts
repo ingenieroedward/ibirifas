@@ -3,7 +3,7 @@ import { loosePrice } from "@/lib/combos";
 import { accountLine, accountQrPath, accountSelect, toAccountDTO } from "@/lib/accounts";
 import { ensureContrast, luminance, mix } from "@/lib/color";
 import { resolvedTheme, type RaffleTheme } from "@/lib/theme";
-import { formatCurrency, formatDate, formatNumberValue } from "@/lib/format";
+import { formatCurrency, formatDate, formatNumberValue, withPeriod } from "@/lib/format";
 import { mailEnabled, sendMail } from "@/lib/mail";
 import { PAYMENT_METHOD_LABEL } from "@/lib/payment";
 import { amountRemaining, installmentCount, standingOf, stageSettingsOf } from "@/lib/stages";
@@ -204,6 +204,7 @@ export async function emailBuyers(raffleId: string, rows: BuyerRow[], event: Buy
         drawnAt: s.drawnAt ? s.drawnAt.toISOString() : null,
       })),
       stageDeadlineDays: raffle.stageDeadlineDays,
+      drawTime: raffle.drawTime,
       fullPayPerk: raffle.fullPayPerk === "discount" || raffle.fullPayPerk === "draw" ? raffle.fullPayPerk : "none",
       fullPayDiscount: raffle.fullPayDiscount,
     });
@@ -298,7 +299,7 @@ export async function emailBuyers(raffleId: string, rows: BuyerRow[], event: Buy
               st.stage && st.upToDate
                 ? `Estás al día: juegas ${st.stage.label}.`
                 : st.stage
-                  ? `Para jugar ${st.stage.label} te falta pagar ${formatCurrency(st.due)}${st.lastDay ? ` hasta el ${st.lastDay}` : ""}.`
+                  ? withPeriod(`Para jugar ${st.stage.label} te falta pagar ${formatCurrency(st.due)}${st.lastDay ? ` hasta el ${st.lastDay}` : ""}`)
                   : "",
               owed > 0 ? `Te queda por pagar: **${formatCurrency(owed)}**.` : "",
             ].filter(Boolean),
