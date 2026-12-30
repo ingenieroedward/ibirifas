@@ -324,11 +324,25 @@ export function BroadcastSheet({
               <label htmlFor="broadcastText" className="text-sm font-medium text-text-muted">
                 {current ? current.name : "Mensaje"}
               </label>
-              {edited && (
-                <button type="button" onClick={() => pick(selected)} className="text-xs font-semibold text-gold-400">
-                  Deshacer cambios
-                </button>
-              )}
+              <div className="flex items-center gap-3">
+                {edited && (
+                  <button type="button" onClick={() => pick(selected)} className="text-xs font-semibold text-gold-400">
+                    Deshacer cambios
+                  </button>
+                )}
+                {text && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setText("");
+                      textRef.current?.focus();
+                    }}
+                    className="h-8 rounded-full border border-line px-3 text-xs font-semibold text-text"
+                  >
+                    Vaciar
+                  </button>
+                )}
+              </div>
             </div>
             <textarea
               id="broadcastText"
@@ -337,6 +351,7 @@ export function BroadcastSheet({
               maxLength={MAX_TEMPLATE_BODY}
               onChange={(e) => setText(e.target.value)}
               rows={12}
+              placeholder="Escribe o pega aquí tu mensaje (mantén presionado y toca Pegar)."
               className="w-full rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm leading-relaxed text-text outline-none focus:border-gold-400"
             />
             <div className="flex flex-wrap items-center gap-1.5" aria-label="Agregar datos de cada persona">
