@@ -4,17 +4,17 @@ import { BODY_LIMITS, readJsonBody } from "@/lib/body";
 import { getCurrentUser, tenantIdFor } from "@/lib/session";
 import { MAX_TEMPLATES, templateInputSchema, toTemplateDTO } from "@/lib/messageTemplates";
 
-/** The organization's saved WhatsApp messages, newest change first (organizer only). */
+/** The organization's saved WhatsApp messages, newest change first: the organizer and their sellers (who only send them). */
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser(req);
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   const tenantId = tenantIdFor(user);
-  if (user.role !== "ORGANIZER" || !tenantId) return NextResponse.json({ error: "Solo el organizador" }, { status: 403 });
+  if (!tenantId) return NextResponse.json({ error: "Sin organización" }, { status: 403 });
   const rows = await prisma.messageTemplate.findMany({ where: { ownerId: tenantId }, orderBy: { updatedAt: "desc" } });
   return NextResponse.json(rows.map(toTemplateDTO));
 }
 
-/** Saves a new message. */
+/** Saves a new message (organizer only). */
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser(req);
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });

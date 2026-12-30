@@ -72,11 +72,14 @@ export function BroadcastSheet({
   raffle,
   priceOf,
   stageSettings,
+  canManageTemplates,
   onClose,
 }: {
   raffle: BroadcastRaffle;
   priceOf: (subset: RaffleNumberDTO[]) => number;
   stageSettings: StageSettings | null;
+  /** The organizer saves, edits and deletes messages; sellers pick and send them (and can edit a copy before sending). */
+  canManageTemplates: boolean;
   onClose: () => void;
 }) {
   const link = raffle.publicToken ? publicLinkUrl(raffle.publicToken) : null;
@@ -375,7 +378,11 @@ export function BroadcastSheet({
               <span className="font-mono text-gold-400">{"{rifa}"}</span>. Los asteriscos salen en negrita en WhatsApp.
             </p>
 
-            {naming !== null ? (
+            {!canManageTemplates ? (
+              <p className="text-xs text-text-muted">
+                Los mensajes los guarda el organizador. Puedes cambiar el texto antes de enviarlo; el cambio no se guarda.
+              </p>
+            ) : naming !== null ? (
               <div className="space-y-2 rounded-xl border border-gold-600/40 p-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-text-muted">Nombre del mensaje</span>
