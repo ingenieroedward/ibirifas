@@ -155,7 +155,7 @@ producción. El superadmin entra **sin** código de organización.
   hora, hasta el final del día). Los textos dicen "hasta el 30 de noviembre de
   2026 a las 10:30 p. m." y el recordatorio "antes de las 10:30 p. m. del 30 de
   noviembre de 2026" (`deadlineOf` / `lastPayDay` en `lib/stages.ts`).
-- **Mis mensajes** (en Mensaje a compradores → pestaña "Mis mensajes", organizador):
+- **Mis mensajes** (en Mensaje a compradores → pestaña "Mis mensajes"; el organizador los guarda, edita y borra, y los vendedores los eligen y envían desde su WhatsApp, pudiendo cambiar el texto sin guardarlo):
   mensajes propios guardados para la organización (hasta 50), para usarlos en
   cualquier rifa. Se elige uno (o el "Sugerido"), se edita y se guarda ("Guardar en
   mis mensajes", "Guardar cambios", "Guardar como nuevo", "Borrar"). Los botones

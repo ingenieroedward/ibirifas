@@ -109,7 +109,7 @@ export default function RaffleDashboardPage() {
   // The lettered set whose sheet is open (raffles sold in sets).
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
   const [publicLinkOpen, setPublicLinkOpen] = useState(false);
-  // "Mensaje a compradores": one message for everyone, sent from the organizer's WhatsApp.
+  // "Mensaje a compradores": one message for everyone, sent from the WhatsApp of whoever is signed in (organizer or seller).
   const [broadcastOpen, setBroadcastOpen] = useState(false);
   // Billing: a raffle sells only once activated (lib/billing.ts).
   const [activationOpen, setActivationOpen] = useState(false);
@@ -1052,7 +1052,7 @@ export default function RaffleDashboardPage() {
                       </button>
                     )}
                   </div>
-                  {people === "buyers" && isOrganizer && raffle.numbers.some((n) => n.status !== "available") && (
+                  {people === "buyers" && raffle.numbers.some((n) => n.status !== "available") && (
                     <button
                       type="button"
                       onClick={() => setBroadcastOpen(true)}
@@ -1151,7 +1151,13 @@ export default function RaffleDashboardPage() {
       )}
 
       {broadcastOpen && raffle && (
-        <BroadcastSheet raffle={raffle} priceOf={pricer} stageSettings={stageSettings} onClose={() => setBroadcastOpen(false)} />
+        <BroadcastSheet
+          raffle={raffle}
+          priceOf={pricer}
+          stageSettings={stageSettings}
+          canManageTemplates={isOrganizer}
+          onClose={() => setBroadcastOpen(false)}
+        />
       )}
 
       {publicLinkOpen && raffle && (
