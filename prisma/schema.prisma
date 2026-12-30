@@ -62,6 +62,7 @@ model AdminUser {
   refreshTokens RefreshToken[]
   pushSubscriptions PushSubscription[]
   raffles       Raffle[]       @relation("RaffleOwner")
+  messageTemplates MessageTemplate[]
   updates       RaffleNumber[] @relation("UpdatedBy")
   sales         RaffleNumber[] @relation("SoldBy")
 
@@ -460,4 +461,18 @@ model PackRequest {
   @@index([status, createdAt])
   @@index([ownerId, createdAt])
   @@index([raffleId, createdAt])
+}
+
+/// A WhatsApp message an organizer wrote and saved to send again ("Mis mensajes"), with {nombre}, {numeros}, {debe}
+/// and {rifa} filled in for each buyer when sent.
+model MessageTemplate {
+  id        String    @id @default(cuid())
+  ownerId   String
+  owner     AdminUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  body      String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([ownerId])
 }

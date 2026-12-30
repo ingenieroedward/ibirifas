@@ -676,3 +676,11 @@ export interface BankPaymentDTO {
   /** Approved on its own (true) or by someone on the team. */
   auto: boolean;
 }
+
+/** A saved WhatsApp message of the organization ("Mis mensajes"). */
+export interface MessageTemplateDTO {
+  id: string;
+  name: string;
+  body: string;
+  updatedAt: string;
+}

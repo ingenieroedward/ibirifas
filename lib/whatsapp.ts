@@ -253,6 +253,37 @@ export function buildBroadcastMessage(c: BroadcastContext): string {
   return lines.join("\n");
 }
 
+/** The fields a message can carry, filled in for each buyer when it's sent. */
+export const MESSAGE_FIELDS = [
+  { token: NAME_TOKEN, label: "Nombre", hint: "su primer nombre" },
+  { token: "{numeros}", label: "Números", hint: "el número 07 / los números 07, 21" },
+  { token: "{debe}", label: "Lo que debe", hint: "lo que debe ahora, $ 50.000" },
+  { token: "{rifa}", label: "Rifa", hint: "el nombre de la rifa" },
+] as const;
+
+/** What a message says about one buyer; null for a group or a status (no one in particular). */
+export interface MessageRecipient {
+  name: string;
+  /** "el número 07", "el conjunto A y los números 07, 21". */
+  holdings: string;
+  /** What they must pay now. */
+  due: number;
+}
+
+/**
+ * A message with its fields filled in: {nombre}, {numeros}, {debe} and {rifa}. For a group (no recipient) the name is
+ * dropped with its space, {numeros} reads "tu número" and {debe} is left empty. `extra` is a line added at the end.
+ */
+export function fillMessage(text: string, raffleName: string, to: MessageRecipient | null, extra?: string | null): string {
+  let body = text.split("{rifa}").join(raffleName);
+  if (to) {
+    body = body.split(NAME_TOKEN).join(firstName(to.name)).split("{numeros}").join(to.holdings).split("{debe}").join(money(to.due));
+  } else {
+    body = body.replace(/\s?\{nombre\}/g, "").split("{numeros}").join("tu número").replace(/\s?\{debe\}/g, "");
+  }
+  return extra ? `${body.trimEnd()}\n\n${extra}` : body;
+}
+
 /** The broadcast for one buyer (their first name) or for a group (name dropped), plus an optional personal line. */
 export function personalizeBroadcast(text: string, buyerName: string | null, extra?: string | null): string {
   const body = buyerName

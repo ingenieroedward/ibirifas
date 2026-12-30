@@ -1,4 +1,5 @@
 import type {
+  MessageTemplateDTO,
   TrashedRaffleDTO,
   BillingSettingsDTO,
   PackRequestDTO,
@@ -254,6 +255,23 @@ export async function payQuotas(
     method: "POST",
     body: JSON.stringify(action === "undo" ? { ids, action } : { ids, action, paymentMethod, ...(paidAt ? { paidAt } : {}) }),
   });
+}
+
+/** The organization's saved WhatsApp messages (organizer only). */
+export async function listMessageTemplates(): Promise<MessageTemplateDTO[]> {
+  return request<MessageTemplateDTO[]>("/api/message-templates");
+}
+
+export async function createMessageTemplate(input: { name: string; body: string }): Promise<MessageTemplateDTO> {
+  return request<MessageTemplateDTO>("/api/message-templates", { method: "POST", body: JSON.stringify(input) });
+}
+
+export async function updateMessageTemplate(id: string, input: { name: string; body: string }): Promise<MessageTemplateDTO> {
+  return request<MessageTemplateDTO>(`/api/message-templates/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+}
+
+export async function deleteMessageTemplate(id: string): Promise<void> {
+  await request<{ ok: true }>(`/api/message-templates/${id}`, { method: "DELETE" });
 }
 
 /** Change when an installment was paid (organizer only); returns the number as it is now. */
