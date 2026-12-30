@@ -155,6 +155,15 @@ producción. El superadmin entra **sin** código de organización.
   hora, hasta el final del día). Los textos dicen "hasta el 30 de noviembre de
   2026 a las 10:30 p. m." y el recordatorio "antes de las 10:30 p. m. del 30 de
   noviembre de 2026" (`deadlineOf` / `lastPayDay` en `lib/stages.ts`).
+- **Mis mensajes** (en Mensaje a compradores → pestaña "Mis mensajes", organizador):
+  mensajes propios guardados para la organización (hasta 50), para usarlos en
+  cualquier rifa. Se elige uno (o el "Sugerido"), se edita y se guarda ("Guardar en
+  mis mensajes", "Guardar cambios", "Guardar como nuevo", "Borrar"). Los botones
+  "+ Nombre / + Números / + Lo que debe / + Rifa" ponen `{nombre}`, `{numeros}`,
+  `{debe}` y `{rifa}` donde está el cursor; al enviar uno por uno se cambian por
+  los datos de cada comprador. En "Compartir"/"Copiar" (grupo o estado) el nombre
+  se quita, `{numeros}` dice "tu número" y `{debe}` queda vacío. Tabla
+  `MessageTemplate`, `/api/message-templates`, `fillMessage` en `lib/whatsapp.ts`.
 - **Mensaje a compradores** (organizador, en Participantes → Compradores). Dos
   pestañas. **Recordar pago** (abre en esta si alguien debe): la lista de quienes
   deben ahora, cada uno con "Enviar" a su WhatsApp con el mismo "Recordar pago" de
